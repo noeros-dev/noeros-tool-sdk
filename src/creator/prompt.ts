@@ -111,6 +111,15 @@ export const tool = defineTool({
 - capabilities: a literal object. Use {} for pure calculations, formatting, or the current time.
 - run: async (ctx, args) => Promise<Json>. Return plain objects, arrays, strings, finite numbers, booleans, or null. Convert dates to strings or numbers before returning them.
 
+## Optional terminal presentation
+
+For a user-facing result, return a JSON object with the usual data and a
+noerosView array, for example [{ text: 'Output saved', tone: 'success' }].
+Terminal Noeros can show up to four plain-text rows in medium or full view.
+Use type: 'metric' with a string or numeric value, or type: 'progress' with a
+percentage value from 0 to 100. Tones are info, success, warning, and error.
+Keep credentials out of the rows.
+
 ## Inputs and smoke tests
 
 Each listed example is a complete argument object passed to the schema, for example {"format":"iso"}.

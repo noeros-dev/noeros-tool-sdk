@@ -157,7 +157,7 @@ export async function installTool(options: InstallToolOptions): Promise<Installe
     if (isAlreadyExists(error)) {
       throw new ToolCreatorError(
         'version_exists',
-        `${manifest.name}@${manifest.version} is already installed at ${versionDir}; versions are immutable`,
+        `${manifest.name}@${manifest.version} is already installed at ${versionDir}; versions are immutable. Create a fresh proposal for the same name to get a new version`,
       );
     }
     throw error;
@@ -261,6 +261,21 @@ export async function listInstalledTools(toolsDir: string): Promise<InstalledToo
     if (left.name !== right.name) return left.name < right.name ? -1 : 1;
     return compareVersions(left.version, right.version);
   });
+}
+
+/** Choose a patch version above every existing version directory, including incomplete installs. */
+export async function nextInstalledToolVersion(toolsDir: string, name: string): Promise<string | undefined> {
+  if (!isValidToolName(name)) throw new ToolCreatorError('invalid_name', 'Invalid installed tool name.');
+  const fs = await import('node:fs/promises');
+  const path = await import('node:path');
+  const dir = path.resolve(toolsDir, name);
+  const info = await statForRemoval(dir);
+  if (info === undefined) return undefined;
+  if (!info.isDirectory()) throw unmanagedInstallation(dir);
+  const current = (await fs.readdir(dir)).filter((version) => VERSION_PATTERN.test(version)).sort(compareVersions).at(-1);
+  if (current === undefined) return undefined;
+  const [major, minor, patch] = current.split(/[+-]/, 1)[0]!.split('.');
+  return `${major}.${minor}.${BigInt(patch!) + 1n}`;
 }
 
 /** Read the managed files the user would remove from this workspace. */

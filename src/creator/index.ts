@@ -37,7 +37,7 @@ export type { ApprovalRecord, InstallToolOptions, InstalledTool, ToolInstallatio
 export { describeCapabilities } from './capabilities.js';
 export type { CapabilityRisk, CapabilitySummary } from './capabilities.js';
 
-export { ToolCreator, ToolCreatorError, createAgentToolCreator, createToolCreator } from './flow.js';
+export { ToolCreator, ToolCreatorError, createAgentToolCreator, createToolCreator, prepareExistingTool } from './flow.js';
 export type {
   ToolCreatorCode,
   ToolCreatorErrorConstructor,

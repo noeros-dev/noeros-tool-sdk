@@ -1,16 +1,17 @@
 import { migrateToolStorage } from './storage.js';
 import type { Json, ToolManifest } from '../types.js';
 import { loadToolPackage } from '../runtime/package.js';
+import { readToolDefinition } from '../runtime/definition.js';
 import type { ToolPackage } from '../runtime/package.js';
 import { describeCapabilities } from './capabilities.js';
 import type { CapabilitySummary } from './capabilities.js';
-import { installTool } from './install.js';
+import { installTool, nextInstalledToolVersion } from './install.js';
 import type { InstalledTool } from './install.js';
 import { ToolCreatorError as CoreToolCreatorError } from './prompt.js';
 import { buildToolPrompt, resolveToolRequest } from './prompt.js';
 import type { ToolCreatorCode as CoreToolCreatorCode, ToolRequest } from './prompt.js';
 import { createToolProject } from './project.js';
-import { formatSourceIssues, reviewToolSource } from './review.js';
+import { assessToolManifest, buildToolProject, CREATOR_LIMITS, formatSourceIssues, reviewToolSource } from './review.js';
 import type { ToolSourceIssue, ToolSourceReport } from './review.js';
 import { smokeTestTool } from './smoke.js';
 import type { SmokeTestResult } from './smoke.js';
@@ -179,7 +180,20 @@ export class ToolCreator {
     checkAbort(signal, 'before the first attempt');
 
     const resolved = resolveToolRequest(request);
+    const path = await import('node:path');
+    const workspace = path.resolve(this.#workspace);
+    let nextVersion: string | undefined;
+    if (this.#agentMode) {
+      await migrateToolStorage(workspace);
+      const toolsDir = this.#toolsDir ?? path.join(workspace, '.noeros', 'tools');
+      await assertUnlinkedStorage(workspace, toolsDir);
+      nextVersion = await nextInstalledToolVersion(toolsDir, resolved.name);
+    }
     const prompt = buildToolPrompt(resolved);
+    const userPrompt = nextVersion === undefined ? prompt.user : [
+      prompt.user,
+      `This is an update. Set version to exactly ${nextVersion}. Preserve existing inputs unless the request changes them.`,
+    ].join('\n');
     const history: { attempt: number; issues: readonly string[] }[] = [];
     let previousIssues: ToolSourceIssue[] | undefined;
     let finalSource: string | undefined;
@@ -193,8 +207,8 @@ export class ToolCreator {
         system: prompt.system,
         user:
           previousIssues === undefined
-            ? prompt.user
-            : repairUser(prompt.user, previousIssues),
+            ? userPrompt
+            : repairUser(userPrompt, previousIssues),
         attempt,
         ...(previousIssues === undefined ? {} : { issues: [...previousIssues] }),
       };
@@ -209,6 +223,10 @@ export class ToolCreator {
       }
 
       const report = reviewToolSource(source);
+      if (report.ok && nextVersion !== undefined && report.version !== nextVersion) {
+        report.ok = false;
+        report.issues.push({ code: 'invalid_version', line: 1, message: `Set the tool version to exactly ${nextVersion}.` });
+      }
       if (report.ok) {
         finalSource = source;
         break;
@@ -231,8 +249,6 @@ export class ToolCreator {
     }
 
     checkAbort(signal, 'before writing the project');
-    const path = await import('node:path');
-    const workspace = path.resolve(this.#workspace);
     if (this.#proposalDir === undefined || this.#proposalDir === path.join(workspace, '.noeros', 'proposals')) {
       await migrateToolStorage(workspace);
     }
@@ -276,6 +292,9 @@ export class ToolCreator {
     let built: ToolPackage;
     try {
       built = await loadToolPackage(project.dir);
+      if (nextVersion !== undefined && built.manifest.version !== nextVersion) {
+        throw new Error(`Built tool must use version ${nextVersion}.`);
+      }
       const { isDeepStrictEqual } = await import('node:util');
       if (!isDeepStrictEqual(built.manifest, project.manifest)) {
         throw new Error('the manifest changed after the build');
@@ -418,11 +437,7 @@ export class ToolCreator {
     toolsDir: string,
     approvedBy: string | undefined,
   ): Promise<InstalledTool> {
-    const fs = await import('node:fs/promises');
-    const path = await import('node:path');
-    const { tmpdir } = await import('node:os');
     const { isDeepStrictEqual } = await import('node:util');
-    let staging: string | undefined;
     try {
       await assertUnlinkedStorage(workspace, toolsDir);
       await assertUnlinkedStorage(workspace, proposal.projectDir);
@@ -433,23 +448,9 @@ export class ToolCreator {
       if (!isDeepStrictEqual(built.manifest, proposal.manifest)) {
         throw new Error('manifest_mismatch: the proposal manifest changed; create a fresh proposal');
       }
-      staging = await fs.mkdtemp(path.join(tmpdir(), 'noeros-approved-'));
-      const dist = path.join(staging, 'dist');
-      await fs.mkdir(dist);
-      await fs.writeFile(path.join(dist, 'index.js'), built.source);
-      await fs.writeFile(path.join(dist, 'tool.json'), JSON.stringify(built.manifest));
-      return await installTool({
-        toolsDir,
-        dir: staging,
-        expectSha256: proposal.sha256,
-        expectCapabilities: proposal.manifest.capabilities,
-        ...(approvedBy === undefined ? {} : { approvedBy }),
-        now: this.#now,
-      });
+      return await installApprovedBuild(built, toolsDir, approvedBy, this.#now);
     } catch (cause) {
       throw flowError('install_failed', messageOf(cause), { cause });
-    } finally {
-      if (staging !== undefined) await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
     }
   }
 
@@ -541,6 +542,102 @@ export function createAgentToolCreator(options: ToolCreatorOptions): ToolCreator
 }
 
 /** Check each workspace-owned ancestor before writing or reading an agent proposal. */
+/** Review and snapshot an existing local package without generating or running a tool. */
+export async function prepareExistingTool(options: { workspace: string; path: string; toolsDir?: string }) {
+  const fs = await import('node:fs/promises');
+  const path = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { isDeepStrictEqual } = await import('node:util');
+  const workspace = await fs.realpath(options.workspace);
+  const dir = await fs.realpath(path.resolve(workspace, options.path));
+  const relative = path.relative(workspace, dir);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw flowError('invalid_request', 'tool.install path must be inside the current workspace');
+  }
+  if (!(await fs.stat(dir)).isDirectory()) {
+    throw flowError('invalid_request', 'tool.install path must name a tool folder');
+  }
+
+  const entry = path.join(dir, 'tool.ts');
+  const info = await fs.lstat(entry).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  let built: ToolPackage;
+  if (info !== undefined) {
+    if (!info.isFile() || info.size > CREATOR_LIMITS.sourceBytes) {
+      throw new CoreToolCreatorError('invalid_source', 'tool.ts must be a regular file within the Tool Creator source limit');
+    }
+    const source = await fs.readFile(entry, 'utf8');
+    const report = reviewToolSource(source);
+    if (!report.ok) throw new CoreToolCreatorError('invalid_source', formatSourceIssues(report.issues), { report });
+    const staging = await fs.mkdtemp(path.join(tmpdir(), 'noeros-import-'));
+    try {
+      await buildToolProject(dir, source, path.join(staging, 'dist'));
+      built = await loadToolPackage(staging);
+    } finally {
+      await fs.rm(staging, { recursive: true, force: true });
+    }
+  } else {
+    const dist = path.join(dir, 'dist');
+    if (!(await fs.lstat(dist)).isDirectory()) throw new CoreToolCreatorError('invalid_source', 'dist must be a regular directory');
+    for (const file of ['index.js', 'tool.json']) {
+      const stat = await fs.lstat(path.join(dist, file));
+      if (!stat.isFile() || stat.size > 1024 * 1024) {
+        throw new CoreToolCreatorError('invalid_source', `dist/${file} must be a regular file no larger than 1 MiB`);
+      }
+    }
+    built = await loadToolPackage(dir);
+    const { manifest } = await readToolDefinition(built.source);
+    if (!isDeepStrictEqual(manifest, built.manifest)) {
+      throw new CoreToolCreatorError('invalid_source', 'dist/tool.json does not match the manifest exported by the bundle');
+    }
+  }
+
+  const report = assessToolManifest(built.manifest);
+  if (!report.ok) throw new CoreToolCreatorError('invalid_source', formatSourceIssues(report.issues), { report });
+  const toolsDir = path.resolve(options.toolsDir ?? path.join(workspace, '.noeros', 'tools'));
+  return {
+    projectDir: dir,
+    name: built.manifest.name,
+    version: built.manifest.version,
+    sha256: built.sha256,
+    summary: describeCapabilities(built.manifest),
+    async install(approvedBy?: string): Promise<InstalledTool> {
+      await assertUnlinkedStorage(workspace, toolsDir);
+      return await installApprovedBuild(built, toolsDir, approvedBy);
+    },
+  };
+}
+
+async function installApprovedBuild(
+  built: ToolPackage,
+  toolsDir: string,
+  approvedBy: string | undefined,
+  now?: () => number,
+): Promise<InstalledTool> {
+  const fs = await import('node:fs/promises');
+  const path = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const staging = await fs.mkdtemp(path.join(tmpdir(), 'noeros-approved-'));
+  try {
+    const dist = path.join(staging, 'dist');
+    await fs.mkdir(dist);
+    await fs.writeFile(path.join(dist, 'index.js'), built.source);
+    await fs.writeFile(path.join(dist, 'tool.json'), JSON.stringify(built.manifest));
+    return await installTool({
+      toolsDir,
+      dir: staging,
+      expectSha256: built.sha256,
+      expectCapabilities: built.manifest.capabilities,
+      ...(approvedBy === undefined ? {} : { approvedBy }),
+      ...(now === undefined ? {} : { now }),
+    });
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 async function assertUnlinkedStorage(workspace: string, target: string): Promise<void> {
   const { lstat } = await import('node:fs/promises');
   const path = await import('node:path');

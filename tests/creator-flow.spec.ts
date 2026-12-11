@@ -1,4 +1,4 @@
-import { readFile, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildToolPrompt } from '../src/creator/prompt.js';
@@ -8,6 +8,7 @@ import {
   createAgentToolCreator,
   createToolCreator,
   loadInstalledTool,
+  prepareExistingTool,
 } from '../src/index.js';
 import { cleanupTempDirs, tempDir } from './runtime-helpers.js';
 
@@ -340,6 +341,40 @@ describe('createToolCreator: install and defaults', () => {
   });
 });
 
+describe('prepareExistingTool', () => {
+  it('builds an existing source folder and installs only the snapshot approved by the host', async () => {
+    const workspace = await tempDir('noeros-import-source-');
+    const dir = join(workspace, 'source');
+    await mkdir(dir);
+    await writeFile(join(dir, 'tool.ts'), sourceFor());
+    const prepared = await prepareExistingTool({ workspace, path: 'source' });
+    expect(prepared).toMatchObject({ name: NAME, version: '0.1.0' });
+    expect(await exists(join(dir, 'dist'))).toBe(false);
+    expect(await exists(join(workspace, '.noeros', 'tools'))).toBe(false);
+    await writeFile(join(dir, 'tool.ts'), sourceFor('return { changed: true };'));
+    const installed = await prepared.install('reviewer');
+    expect(installed).toMatchObject({ sha256: prepared.sha256, approvedBy: 'reviewer' });
+    expect((await loadInstalledTool(join(workspace, '.noeros', 'tools'), NAME)).sha256).toBe(prepared.sha256);
+  });
+
+  it('accepts a matching prebuilt manifest and rejects a modified one', async () => {
+    const workspace = await tempDir('noeros-import-built-');
+    const creator = createAgentToolCreator({ workspace, generate: async () => sourceFor() });
+    const proposal = await creator.propose(request());
+    const dir = join(workspace, 'prebuilt', 'dist');
+    await mkdir(dir, { recursive: true });
+    for (const file of ['index.js', 'tool.json']) {
+      await writeFile(join(dir, file), await readFile(join(proposal.projectDir, 'dist', file)));
+    }
+    expect(await prepareExistingTool({ workspace, path: 'prebuilt' })).toMatchObject({ sha256: proposal.sha256 });
+    const manifest = join(dir, 'tool.json');
+    await writeFile(manifest, JSON.stringify({ ...proposal.manifest, description: 'A different claimed description' }));
+    await expect(prepareExistingTool({ workspace, path: 'prebuilt' })).rejects.toThrow('does not match');
+    const outside = await tempDir('noeros-import-outside-');
+    await expect(prepareExistingTool({ workspace, path: outside })).rejects.toThrow('inside the current workspace');
+  });
+});
+
 describe('createAgentToolCreator', () => {
   it('refuses to write a proposal through a linked storage directory', async ({ skip }) => {
     const workspace = await tempDir('z2q-agent-linked-');
@@ -353,6 +388,26 @@ describe('createAgentToolCreator', () => {
     const creator = createAgentToolCreator({ workspace, generate: async () => sourceFor() });
     await expect(creator.propose(request())).rejects.toThrow('tool storage must use ordinary directories');
     expect(await exists(join(external, 'proposals'))).toBe(false);
+  });
+
+  it('repairs the proposed version and keeps prior installed versions intact', async () => {
+    const workspace = await tempDir('noeros-agent-update-');
+    const first = createAgentToolCreator({ workspace, generate: async () => sourceFor() });
+    const installed = await first.install(await first.propose(request()), { approvedBy: 'reviewer' });
+    const update = createAgentToolCreator({
+      workspace,
+      async generate({ user, attempt }) {
+        expect(user).toContain('Set version to exactly 0.1.1');
+        return attempt === 1 ? sourceFor() : sourceFor().replace('0.1.0', '0.1.1');
+      },
+    });
+    const proposal = await update.propose(request());
+    expect(proposal.manifest.version).toBe('0.1.1');
+    expect(proposal.attempts).toBe(2);
+    await update.install(proposal, { approvedBy: 'reviewer' });
+    const toolsDir = join(workspace, '.noeros', 'tools');
+    expect((await loadInstalledTool(toolsDir, NAME, '0.1.0')).sha256).toBe(installed.sha256);
+    expect((await loadInstalledTool(toolsDir, NAME)).manifest.version).toBe('0.1.1');
   });
 
   it('builds capability-bearing proposals without invoking the tool on user files', async () => {

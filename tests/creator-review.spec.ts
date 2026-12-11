@@ -15,7 +15,7 @@ interface SourceOptions {
 function toolSource(options: SourceOptions = {}): string {
   const description = options.description ?? 'Reads a file and returns its length.';
   return [
-    "import { defineTool } from 'z1-tool-sdk';",
+    "import { defineTool } from 'noeros-tool-sdk';",
     "import { z } from 'zod';",
     ...(options.imports ?? []),
     '',
@@ -101,7 +101,7 @@ describe('rule 2: missing_definition', () => {
   });
 
   it('refuses CommonJS', () => {
-    const report = reviewToolSource("const tool = require('z1-tool-sdk');\nmodule.exports = tool;\n");
+    const report = reviewToolSource("const tool = require('noeros-tool-sdk');\nmodule.exports = tool;\n");
 
     expect(firstCode(report)).toBe('missing_definition');
   });

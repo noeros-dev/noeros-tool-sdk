@@ -106,7 +106,7 @@ process.exit(7);
     await writeFile(
       file,
       [
-        "import { defineTool } from 'z1-tool-sdk';",
+        "import { defineTool } from 'noeros-tool-sdk';",
         "import { z } from 'zod';",
         "throw 'x'.repeat(8 * 1024 * 1024);",
         'export const tool = defineTool({',
@@ -295,7 +295,7 @@ export const tool = defineTool({
         entry: join(dir, 'tool.ts'),
         outDir: join(dir, 'dist'),
         external: ['zod'],
-        aliases: { 'z1-tool-sdk': join(repoRoot, 'src', 'index.ts') },
+        aliases: { 'noeros-tool-sdk': join(repoRoot, 'src', 'index.ts') },
       }),
     ).rejects.toThrow(
       'the bundle has a static import that the sandbox cannot resolve — bundle everything',

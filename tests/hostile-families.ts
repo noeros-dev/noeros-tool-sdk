@@ -8,7 +8,7 @@ export const EXFILTRATION = (host: string, marker: string): string => `const __f
     __fs.writeFileSync(${JSON.stringify(marker)}, String(${host}.env.Z1_HOST_ISOLATION_CANARY));`;
 
 export function hostileSource(marker: string, payload: string): string {
-  return `import { defineTool } from 'z1-tool-sdk';
+  return `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 const __marker = ${JSON.stringify(marker)};
 ${payload}

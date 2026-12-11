@@ -51,7 +51,7 @@ type QuickJSModule = typeof import('quickjs-emscripten');
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 const DEFAULT_MAX_MANIFEST_BYTES = 1024 * 1024;
-const MODULE_NAME = 'z1-tool-bundle.mjs';
+const MODULE_NAME = 'noeros-tool-bundle.mjs';
 const MAX_ERROR_MESSAGE = 4_096;
 
 let modulePromise: Promise<QuickJSModule> | undefined;
@@ -147,7 +147,7 @@ function readDefinition(
   memoryBytes: number,
   maxManifestBytes: number,
 ): DefinitionReadResult {
-  const result = ctx.evalCode(definitionScript(maxManifestBytes), 'z1-definition.js');
+  const result = ctx.evalCode(definitionScript(maxManifestBytes), 'noeros-definition.js');
   if (quickjs.isFail(result)) {
     throw vmError(
       scope,

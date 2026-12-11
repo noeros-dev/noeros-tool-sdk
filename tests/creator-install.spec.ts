@@ -31,7 +31,7 @@ let manifest: ToolManifest;
 beforeAll(async () => {
   base = await tempDir('z1-creator-install-');
   projectDir = join(base, 'project');
-  const source = `import { defineTool } from 'z1-tool-sdk';
+  const source = `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({
@@ -94,9 +94,28 @@ interface ApprovalJson {
 }
 
 describe('workspace uninstall', () => {
+  it('keeps approved versions and proposals when moving the former .z2q tree', async () => {
+    const workspace = await tempDir('noeros-tool-migration-');
+    const previous = await install(join(workspace, '.z2q', 'tools'));
+    const approval = await readFile(join(previous.path, 'approval.json'));
+    const project = join(workspace, '.z2q', 'proposals', 'draft');
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, 'tool.ts'), 'draft');
+    await mkdir(join(workspace, '.noeros', 'skills'), { recursive: true });
+
+    const migrated = await inspectToolInstallation(workspace, NAME);
+    expect(migrated?.path).toBe(join(workspace, '.noeros', 'tools', NAME));
+    const tools = join(workspace, '.noeros', 'tools');
+    expect((await loadInstalledTool(tools, NAME)).sha256).toBe(previous.sha256);
+    expect(await readFile(join(tools, NAME, previous.version, 'approval.json'))).toEqual(approval);
+    expect(await readFile(join(workspace, '.noeros', 'proposals', 'draft', 'tool.ts'), 'utf8')).toBe('draft');
+    expect(await exists(join(workspace, '.z2q'))).toBe(false);
+    expect(await inspectToolInstallation(workspace, NAME)).toEqual(migrated);
+  });
+
   it('removes every confirmed version and allows reinstalling the same version', async () => {
     const workspace = await tempDir('z2q-uninstall-');
-    const toolsDir = join(workspace, '.z2q', 'tools');
+    const toolsDir = join(workspace, '.noeros', 'tools');
     await install(toolsDir);
     const older = await inspectToolInstallation(workspace, NAME);
     if (older === undefined) throw new Error('missing the first version');
@@ -118,9 +137,23 @@ describe('workspace uninstall', () => {
     expect((await install(toolsDir)).version).toBe('0.1.0');
   });
 
+  it('leaves both roots intact when a tool name already exists', async () => {
+    const workspace = await tempDir('noeros-tool-overlap-');
+    const old = join(workspace, '.z2q', 'tools');
+    const current = join(workspace, '.noeros', 'tools');
+    const previous = await install(old);
+    const draft = join(workspace, '.z2q', 'proposals', 'keep');
+    await mkdir(draft, { recursive: true });
+    await mkdir(join(current, NAME), { recursive: true });
+    await expect(inspectToolInstallation(workspace, NAME)).rejects.toThrow('storage overlaps');
+    expect(await exists(join(previous.path, 'approval.json'))).toBe(true);
+    expect(await exists(draft)).toBe(true);
+    expect(await exists(join(workspace, '.noeros', 'proposals'))).toBe(false);
+  });
+
   it('preserves files that the installer does not manage', async () => {
     const workspace = await tempDir('z2q-uninstall-extra-');
-    const installed = await install(join(workspace, '.z2q', 'tools'));
+    const installed = await install(join(workspace, '.noeros', 'tools'));
     const approved = await inspectToolInstallation(workspace, NAME);
     if (approved === undefined) throw new Error('missing installation');
     const notes = join(installed.path, 'notes.txt');
@@ -134,9 +167,9 @@ describe('workspace uninstall', () => {
     const workspace = await tempDir('z2q-uninstall-link-');
     const external = await tempDir('z2q-uninstall-external-');
     const installed = await install(external);
-    await mkdir(join(workspace, '.z2q'));
+    await mkdir(join(workspace, '.noeros'));
     try {
-      await symlink(external, join(workspace, '.z2q', 'tools'), process.platform === 'win32' ? 'junction' : 'dir');
+      await symlink(external, join(workspace, '.noeros', 'tools'), process.platform === 'win32' ? 'junction' : 'dir');
     } catch {
       skip();
       return;
@@ -257,7 +290,7 @@ describe('installTool', () => {
     await cp(projectDir, badDir, { recursive: true });
     await writeFile(
       join(badDir, 'tool.ts'),
-      `import { defineTool } from 'z1-tool-sdk';
+      `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({

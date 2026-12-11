@@ -1,11 +1,10 @@
-# z2q by z1
+# Noeros Tool SDK
 
-The tool SDK for **z1** agents: author **z1 tools** without importing z1-sdk
+The tool SDK for **Noeros** agents: author tools without importing Noeros SDK
 internals, then run them in a QuickJS sandbox behind a capability broker.
 
-`z2q` is the product name. `z1` is the internal codename and stays in
-identifiers, paths, environment variables, package names and imports
-(`z1-tool-sdk`, `@z1/*`, `~/.z1`, `Z1_*`). Brand, not code.
+New tools import `noeros-tool-sdk`. The creator still builds older sources
+that import `z1-tool-sdk`, and installed tools keep their existing storage paths.
 
 It defines the tool shape, capabilities, a typed context, an in-memory test
 harness, a deterministic manifest, and a build/pack CLI. The runtime (host
@@ -16,17 +15,17 @@ Status: early. `0.1.0`, API may still change. Node.js >= 20.
 ## Install
 
 ```sh
-npm install z1-tool-sdk zod
+npm install ../noeros-tool-sdk zod
 npm install --save-dev esbuild typescript
 ```
 
 This SDK uses **zod 4** (`^4.6.7`) for parameter schemas. Your tool imports
-`zod` directly; `esbuild` is only needed by `buildTool` / `z1-tool build`.
+`zod` directly; `esbuild` is only needed by `buildTool` / `noeros-tool build`.
 
 ## Quick start
 
 ```ts
-import { defineTool } from 'z1-tool-sdk';
+import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 type Match = { path: string; line: number; text: string };
@@ -83,7 +82,7 @@ manifest and decides what to allow; the SDK only normalizes the request.
 | `env.read` | `[]` | Exact environment variable names `ctx.env` carries. No globs, no `'*'`. |
 | `limits.timeoutMs` | `30000` | Call budget, checked between bytecodes: an allocation-bound tool can overrun it by seconds (see [SECURITY.md](./SECURITY.md)). |
 | `limits.maxOutputBytes` | `1048576` | Captured stdout/stderr budget per call. |
-| Runtime | — | `z1-tool-sdk/runtime` enforces every row above inside QuickJS. Anything not granted is denied. |
+| Runtime | — | `noeros-tool-sdk/runtime` enforces every row above inside QuickJS. Anything not granted is denied. |
 
 Arrays are trimmed, de-duplicated and sorted so manifests are deterministic.
 Unknown capability keys and non-positive limits are rejected.
@@ -115,7 +114,7 @@ undeclared name never resolves, whatever the host passes.
 error instead of silently succeeding.
 
 ```ts
-import { createTestContext, runTool } from 'z1-tool-sdk';
+import { createTestContext, runTool } from 'noeros-tool-sdk';
 import { describe, expect, it } from 'vitest';
 
 it('finds todos', async () => {
@@ -144,12 +143,12 @@ network or the real filesystem.
 
 ## Running tools
 
-`z1-tool-sdk/runtime` executes a built tool inside QuickJS-WASM and exposes only
+`noeros-tool-sdk/runtime` executes a built tool inside QuickJS-WASM and exposes only
 a brokered capability surface. One QuickJS runtime is created per call, so a tool
 cannot leave state behind for the next call.
 
 ```ts
-import { createMemoryAuditSink, createToolRuntime } from 'z1-tool-sdk/runtime';
+import { createMemoryAuditSink, createToolRuntime } from 'noeros-tool-sdk/runtime';
 
 const audit = createMemoryAuditSink();
 const runtime = await createToolRuntime({
@@ -234,11 +233,11 @@ payload comes back lossy.
 `ctx.env` is a frozen object holding only the names the manifest declares; an
 ungranted name is `undefined`, and `ctx.env.X = 'y'` throws.
 
-### `z1-tool run`
+### `noeros-tool run`
 
 ```sh
-npx z1-tool build                     # writes dist/tool.json + dist/index.js
-npx z1-tool run . --args '{"glob":"**/*"}' --workspace ../my-project
+npx noeros-tool build                     # writes dist/tool.json + dist/index.js
+npx noeros-tool run . --args '{"glob":"**/*"}' --workspace ../my-project
 ```
 
 `run <dir>` loads the built package, runs it with the given arguments (default
@@ -249,17 +248,19 @@ runtime code and exits 1. Tool logs (`ctx.log`, `console.log`) go to stderr.
 ## Build and pack
 
 ```sh
-npx z1-tool init my-tool        # scaffold ./my-tool
-cd my-tool && npm install
-npx z1-tool build               # dist/index.js + dist/tool.json
-npx z1-tool test                # vitest if installed, else a manifest smoke check
-npx z1-tool pack                # my-tool-0.1.0.tgz, prints path and sha256
+npx noeros-tool init my-tool        # scaffold ./my-tool
+cd my-tool
+# Build the SDK checkout first, then install it locally if authoring with TypeScript.
+npm install /path/to/noeros-tool-sdk
+npx noeros-tool build               # dist/index.js + dist/tool.json
+npx noeros-tool test                # vitest if installed, else a manifest smoke check
+npx noeros-tool pack                # my-tool-0.1.0.tgz, prints path and sha256
 ```
 
 Programmatic equivalent:
 
 ```ts
-import { buildTool } from 'z1-tool-sdk';
+import { buildTool } from 'noeros-tool-sdk';
 
 const result = await buildTool({ entry: 'tool.ts' });
 // result.bundlePath, result.manifestPath, result.manifest
@@ -270,13 +271,13 @@ the bundle **only to read its definition**, and writes `tool.json`. It never
 calls `run`. esbuild is resolved from the tool project first, then from the SDK
 installation.
 
-`z1-tool pack` produces a gzipped tar containing exactly `tool.json`,
+`noeros-tool pack` produces a gzipped tar containing exactly `tool.json`,
 `dist/index.js`, `package.json` and `LICENSE`. If the project has no `LICENSE`,
 a standard MIT text is generated from `package.json`'s author.
 
 ## Tool Creator
 
-`z1-tool-sdk` ships the deterministic half of a tool creator: a prompt, a static
+`noeros-tool-sdk` ships the deterministic half of a tool creator: a prompt, a static
 review, a project scaffold and build, a sandbox smoke test, and an installer
 that records a human approval. **The model call is the host's job.** The creator
 has no provider, no model client and no network client of its own; the runtime's
@@ -314,7 +315,7 @@ import {
   loadInstalledTool,
   reviewToolSource,
   smokeTestTool,
-} from 'z1-tool-sdk';
+} from 'noeros-tool-sdk';
 
 const request = {
   name: 'find todos', // normalised to tool.find-todos
@@ -335,13 +336,13 @@ const smoke = await smokeTestTool(project.dir, { workspace: './my-project', requ
 if (!smoke.ok) throw new Error(JSON.stringify(smoke.runs));
 
 const installed = await installTool({
-  // The same default the CLI uses: <workspace>/.z2q/tools.
-  toolsDir: './.z2q/tools',
+  // The same default the CLI uses: <workspace>/.noeros/tools.
+  toolsDir: './.noeros/tools',
   dir: project.dir,
   approvedBy: 'me',
   expectCapabilities: project.manifest.capabilities,
 });
-const pkg = await loadInstalledTool('./.z2q/tools', installed.name, installed.version);
+const pkg = await loadInstalledTool('./.noeros/tools', installed.name, installed.version);
 ```
 
 `createToolProject` writes `tool.ts`, `package.json`, `tsconfig.json`,
@@ -349,7 +350,7 @@ const pkg = await loadInstalledTool('./.z2q/tools', installed.name, installed.ve
 `dist/tool.json`. It refuses a non-empty directory and a source that failed
 review, and it refuses a source whose declared name differs from the request. A
 fresh project has no `node_modules`; the creator supplies the host's own
-`z1-tool-sdk` and `zod` to esbuild for that build, so the tests stay offline. A
+`noeros-tool-sdk` and `zod` to esbuild for that build, so the tests stay offline. A
 project that ran `npm install` builds against its own dependencies.
 
 ### The review rules
@@ -362,7 +363,7 @@ touches the filesystem. It refuses with one issue per rule:
 | 1 | `source_too_large` | Not a string, empty, or larger than 32 KiB. |
 | 2 | `missing_definition` | Not an ESM module with `export const tool[: Type] = defineTool(`. |
 | — | `scan_failed` | The lexer met an ambiguous `/` (after `}`, `+`/`-`, a control-condition `)` or the contextual `of`) and refused rather than guessing. |
-| 3 | `forbidden_import` | Any import other than `'z1-tool-sdk'` or `'zod'`, including `node:*`, relative paths, re-exports, `import.meta` and a non-literal `import(x)`. |
+| 3 | `forbidden_import` | Any import other than `'noeros-tool-sdk'`, its legacy alias `'z1-tool-sdk'`, or `'zod'`, including `node:*`, relative paths, re-exports, `import.meta` and a non-literal `import(x)`. |
 | 4 | `forbidden_identifier` | `process`, `require`, `eval`, `Function`, `globalThis`, `Deno`, `Bun`, `child_process`, `worker_threads`, `net`, `http`, `https`, `dns`, `tls`, `dgram`, `os`, `v8`, `Atomics`, `SharedArrayBuffer`, `WebAssembly` outside strings and comments. |
 | 5 | `missing_capabilities` | No `capabilities` declaration, or one that is not a literal object. |
 | 6 | `capability_undeclared` | A `ctx.net.fetch` call without `net.hosts`, or a `ctx.env.NAME` read without `NAME` in `env.read`. |
@@ -392,9 +393,9 @@ rather than guessed, because guessing either way could hide code.
 
 It is a lint, not a boundary, and it proves shape rather than intent. A source
 that passes can still behave badly inside its capabilities; that is what the
-sandbox and the approval are for. `z1-tool build` and the definition read behind
-`z1-tool test` no longer execute tool code on the host: the bundle is imported
-inside QuickJS, with no host bridge. (When vitest is installed, `z1-tool test`
+sandbox and the approval are for. `noeros-tool build` and the definition read behind
+`noeros-tool test` no longer execute tool code on the host: the bundle is imported
+inside QuickJS, with no host bridge. (When vitest is installed, `noeros-tool test`
 runs that project's own vitest suite, which is ordinary host-side test code.)
 Capabilities must be literal objects and the description a literal string,
 because the lint has to decide before anything is written. A computed
@@ -441,13 +442,13 @@ at run time. With no version it loads the highest installed version.
 ### Creator CLI
 
 ```sh
-npx z1-tool create ./tools/find-todos --purpose "Find TODO comments." --print-prompt
-npx z1-tool create ./tools/find-todos --purpose "Find TODO comments." --source ./generated.ts --write
-npx z1-tool review ./tools/find-todos
-npx z1-tool smoke ./tools/find-todos --args '{"glob":"**/*"}' --workspace ../my-project
-z1 tool install ./tools/find-todos --approved-by me
-z1 tool install ./prebuilt-tool --expect-sha256 <64 hex chars>
-z1 tool installed
+npx noeros-tool create ./tools/find-todos --purpose "Find TODO comments." --print-prompt
+npx noeros-tool create ./tools/find-todos --purpose "Find TODO comments." --source ./generated.ts --write
+npx noeros-tool review ./tools/find-todos
+npx noeros-tool smoke ./tools/find-todos --args '{"glob":"**/*"}' --workspace ../my-project
+noeros tool install ./tools/find-todos --approved-by me
+noeros tool install ./prebuilt-tool --expect-sha256 <64 hex chars>
+noeros tool installed
 ```
 
 `create` never calls a model. Without `--write` it only prints the prompt. With
@@ -461,8 +462,8 @@ denial count and `smoke: n/m ok`; a caught denial makes the run fail unless
 exists and prints the capability summary and the install path; a dist-only
 directory needs `--expect-sha256` or `--allow-prebuilt`. `installed` lists
 versions and always prints the tools root it read. `--tools` defaults to
-`./.z2q/tools`, the same root `createToolCreator` installs into under its
-workspace; `z1-tool install` is the same command through this package's own
+`./.noeros/tools`, the same root `createToolCreator` installs into under its
+workspace; `noeros-tool install` is the same command through this package's own
 binary, for a machine where it is on `PATH`.
 
 ### Connecting a model
@@ -474,7 +475,7 @@ project, hashes and smoke-tests the bundle, and returns a proposal. The creator
 ships no provider, no network client and no model.
 
 ```ts
-import { createToolCreator } from 'z1-tool-sdk';
+import { createToolCreator } from 'noeros-tool-sdk';
 
 const creator = createToolCreator({
   workspace: '/absolute/project',
@@ -492,7 +493,7 @@ const installed = await creator.install(proposal, { approvedBy: 'me' });
 
 `generate` receives `{ system, user, attempt, issues? }`; `issues` is present
 only on a retry. The repair paragraph names every lint issue. `propose()`
-writes only under `proposalDir` (default `<workspace>/.z2q/proposals`), never
+writes only under `proposalDir` (default `<workspace>/.noeros/proposals`), never
 into `toolsDir`, and refuses to write through a junction or symlink planted at
 the project path. `install()` is the only path that writes installed tools; it is
 an explicit human decision, treats the proposal's sha256 as authoritative (an
@@ -534,7 +535,7 @@ bundle and manifest against that proposal before copying the approved build.
 
 The manifest contains no functions and is stable for the same input. Its
 `parameters` value is draft-2020-12 JSON Schema. `tool.json` is the SDK's
-contract with the runtime; no z1-sdk import is involved.
+contract with the runtime; no noeros-sdk import is involved.
 
 ## Security model
 
@@ -553,30 +554,30 @@ contract with the runtime; no z1-sdk import is involved.
   [SECURITY.md](./SECURITY.md) for what the lint does and does not prove.
 - This package contains no `node:child_process`, `node:fs` or `node:net` import
   in its library entry graph. Those belong to the runtime adapter.
-- `z1-tool-sdk/runtime` executes the built bundle in QuickJS-WASM and enforces
+- `noeros-tool-sdk/runtime` executes the built bundle in QuickJS-WASM and enforces
   the capabilities; read [SECURITY.md](./SECURITY.md) for the boundary, the
   limits and the known sharp edges.
 
 ## CLI reference
 
 ```
-z1-tool init <name> [dir]   create tool.ts, package.json, tsconfig.json, README, LICENSE, .gitignore
-z1-tool build [dir]         bundle tool.ts -> dist/index.js, write dist/tool.json
-z1-tool test [dir]          run vitest when installed, else validate manifest + run
-z1-tool pack [dir]          write <name>-<version>.tgz, print path and sha256
-z1-tool run <dir> [--args <json>] [--workspace <dir>]   run in the QuickJS sandbox
-z1-tool create <dir> --purpose <text> [--name tool.x] [--examples <json>]
+noeros-tool init <name> [dir]   create tool.ts, package.json, tsconfig.json, README, LICENSE, .gitignore
+noeros-tool build [dir]         bundle tool.ts -> dist/index.js, write dist/tool.json
+noeros-tool test [dir]          run vitest when installed, else validate manifest + run
+noeros-tool pack [dir]          write <name>-<version>.tgz, print path and sha256
+noeros-tool run <dir> [--args <json>] [--workspace <dir>]   run in the QuickJS sandbox
+noeros-tool create <dir> --purpose <text> [--name tool.x] [--examples <json>]
                 [--print-prompt] [--write] [--source <file>]   request + prompt / skeleton
-z1-tool review <dir|file> [--json]                          static review (then a temp build)
-z1-tool smoke <dir> [--args <json>] [--workspace <dir>]     build and run samples
-z1 tool install <dir> [--tools <dir>] [--approved-by <name>] install behind approval.json
+noeros-tool review <dir|file> [--json]                          static review (then a temp build)
+noeros-tool smoke <dir> [--args <json>] [--workspace <dir>]     build and run samples
+noeros tool install <dir> [--tools <dir>] [--approved-by <name>] install behind approval.json
                             [--expect-sha256 <hex>] [--allow-prebuilt]
-z1 tool installed [--tools <dir>]                           list installed versions
-z1-tool --help
+noeros tool installed [--tools <dir>]                           list installed versions
+noeros-tool --help
 ```
 
 Every command prints one line on success and exits non-zero on failure. The
-console runs this CLI as `z1 tool <command>`; `z1-tool` is the package's own
+console runs this CLI as `noeros tool <command>`; `noeros-tool` is the package's own
 binary (`bin` in `package.json`), for a machine where it is installed and on
 `PATH`.
 

@@ -67,7 +67,7 @@ const MAX_NAME_LENGTH = 64;
 const MIN_NAME_LENGTH = 3;
 const MAX_PURPOSE_LENGTH = 2000;
 
-const EXAMPLE_PROMPT_SOURCE = `import { defineTool } from 'z1-tool-sdk';
+const EXAMPLE_PROMPT_SOURCE = `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({
@@ -86,11 +86,11 @@ export const tool = defineTool({
   },
 });`;
 
-const SYSTEM_PROMPT = `You write one z1 tool as a single TypeScript file. Reply with the file contents and nothing else.
+const SYSTEM_PROMPT = `You write one noeros tool as a single TypeScript file. Reply with the file contents and nothing else.
 
 ## Contract
 
-import { defineTool } from 'z1-tool-sdk';
+import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({
@@ -156,7 +156,7 @@ env: { read: ['EXA_API_KEY'] } - exact environment variable names for ctx.env. N
 
 ## Rules
 
-- Import only 'z1-tool-sdk' and 'zod'. No 'node:' imports, no relative imports, no require,
+- Import only 'noeros-tool-sdk' and 'zod'. No 'node:' imports, no relative imports, no require,
   and no dynamic import() except a literal import('zod').
 - Never use process, require, eval, Function, globalThis, Deno, Bun, child_process,
   worker_threads, net, http, https, dns, tls, dgram, os, v8, Atomics, SharedArrayBuffer

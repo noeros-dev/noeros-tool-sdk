@@ -219,7 +219,7 @@ function aliasPlugins(aliases: Record<string, string> | undefined): import('esbu
   const filter = new RegExp(`^(?:${entries.map(([specifier]) => escapeRegExp(specifier)).join('|')})$`);
   return [
     {
-      name: 'z1-tool-sdk-aliases',
+      name: 'noeros-tool-sdk-aliases',
       setup(build) {
         build.onResolve({ filter }, (args) => {
           const target = targets.get(args.path);

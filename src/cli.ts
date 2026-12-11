@@ -3,8 +3,8 @@ import { spawn } from 'node:child_process';
 import { readFile, readdir, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
-import { buildTool, mitLicenseText, packTool } from './build.js';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { mitLicenseText, packTool } from './build.js';
 import { assertToolName } from './define.js';
 import {
   ToolCreatorError,
@@ -13,6 +13,7 @@ import {
   describeCapabilities,
   installTool,
   listInstalledTools,
+  migrateToolStorage,
   loadInstalledTool,
   normalizeToolName,
   placeholderToolSource,
@@ -22,14 +23,15 @@ import {
   verifyToolSource,
 } from './creator/index.js';
 import type { ToolRequest } from './creator/index.js';
+import { buildToolProject } from './creator/review.js';
 import { ToolRuntimeError } from './runtime/errors.js';
 import type { Json, ToolManifest } from './types.js';
 
-const HELP = `z1-tool - author, test and package z1 tools
+const HELP = `noeros-tool - author, test and package Noeros tools
 
 Usage:
-  z1 tool <command> [options]     the console runs this CLI as a z1 subcommand
-  z1-tool <command> [options]     z1-tool is this package's own binary, not on PATH here
+  noeros tool <command> [options]     the terminal agent runs this CLI as a subcommand
+  noeros-tool <command> [options]     noeros-tool is this package's own binary, not on PATH here
 
 Commands:
   init <name> [dir]  create a tool package (default dir: ./<name>)
@@ -85,18 +87,18 @@ async function main(argv: string[]): Promise<number> {
     case 'installed':
       return installedCommand(args);
     default:
-      throw new Error(`unknown command "${command}" (try: z1-tool --help)`);
+      throw new Error(`unknown command "${command}" (try: noeros-tool --help)`);
   }
 }
 
 async function initCommand(args: string[]): Promise<number> {
   if (hasHelp(args)) {
-    console.log('Usage: z1-tool init <name> [dir]\n\nCreates tool.ts, package.json, tsconfig.json, README.md, LICENSE and .gitignore.');
+    console.log('Usage: noeros-tool init <name> [dir]\n\nCreates tool.ts, package.json, tsconfig.json, README.md, LICENSE and .gitignore.');
     return 0;
   }
   const name = args[0];
   if (name === undefined) {
-    throw new Error('usage: z1-tool init <name> [dir]');
+    throw new Error('usage: noeros-tool init <name> [dir]');
   }
   assertToolName(name);
   const target = resolve(args[1] ?? name);
@@ -121,13 +123,13 @@ async function initCommand(args: string[]): Promise<number> {
 
 async function buildCommand(args: string[]): Promise<number> {
   if (hasHelp(args)) {
-    console.log('Usage: z1-tool build [dir]\n\nBundles tool.ts to dist/index.js and writes dist/tool.json.');
+    console.log('Usage: noeros-tool build [dir]\n\nBundles tool.ts to dist/index.js and writes dist/tool.json.');
     return 0;
   }
   const dir = resolve(args[0] ?? '.');
   const entry = join(dir, 'tool.ts');
   await ensureFile(entry, `tool.ts in ${dir}`);
-  const result = await buildTool({ entry });
+  const result = await buildToolProject(dir);
   console.log(
     `built ${result.manifest.name}@${result.manifest.version} -> ${result.bundlePath} + ${result.manifestPath}`,
   );
@@ -136,7 +138,7 @@ async function buildCommand(args: string[]): Promise<number> {
 
 async function testCommand(args: string[]): Promise<number> {
   if (hasHelp(args)) {
-    console.log('Usage: z1-tool test [dir]\n\nRuns vitest when it is installed, otherwise checks the built manifest and run export.');
+    console.log('Usage: noeros-tool test [dir]\n\nRuns vitest when it is installed, otherwise checks the built manifest and run export.');
     return 0;
   }
   const dir = resolve(args[0] ?? '.');
@@ -164,15 +166,15 @@ async function testCommand(args: string[]): Promise<number> {
 
 async function packCommand(args: string[]): Promise<number> {
   if (hasHelp(args)) {
-    console.log('Usage: z1-tool pack [dir]\n\nPacks dist/tool.json, dist/index.js, package.json and LICENSE into <name>-<version>.tgz and prints its sha256.');
+    console.log('Usage: noeros-tool pack [dir]\n\nPacks dist/tool.json, dist/index.js, package.json and LICENSE into <name>-<version>.tgz and prints its sha256.');
     return 0;
   }
   const dir = resolve(args[0] ?? '.');
   await ensureFile(
     join(dir, 'dist', 'tool.json'),
-    `dist/tool.json in ${dir} (run: z1-tool build)`,
+    `dist/tool.json in ${dir} (run: noeros-tool build)`,
   );
-  await ensureFile(join(dir, 'dist', 'index.js'), `dist/index.js in ${dir} (run: z1-tool build)`);
+  await ensureFile(join(dir, 'dist', 'index.js'), `dist/index.js in ${dir} (run: noeros-tool build)`);
   await ensureFile(join(dir, 'package.json'), `package.json in ${dir}`);
   const result = await packTool({ dir });
   console.log(`packed ${result.path} sha256 ${result.sha256}`);
@@ -183,7 +185,7 @@ async function runCommand(args: string[]): Promise<number> {
   if (hasHelp(args)) {
     console.log(
       [
-        'Usage: z1-tool run <dir> [--args <json>] [--workspace <dir>]',
+        'Usage: noeros-tool run <dir> [--args <json>] [--workspace <dir>]',
         '',
         'Runs a built tool (dist/tool.json + dist/index.js) in the sandboxed QuickJS',
         'runtime and prints its JSON result. --workspace defaults to the current',
@@ -244,7 +246,7 @@ function parseRunArgs(args: string[]): RunArgs {
       continue;
     }
     if (arg.startsWith('-')) {
-      throw new Error(`unknown option "${arg}" (try: z1-tool run --help)`);
+      throw new Error(`unknown option "${arg}" (try: noeros-tool run --help)`);
     }
     positional.push(arg);
   }
@@ -300,7 +302,7 @@ async function createCommand(args: string[]): Promise<number> {
   if (hasHelp(args)) {
     console.log(
       [
-        'Usage: z1-tool create <dir> --purpose "<text>" [--name tool.x] [--examples <json>]',
+        'Usage: noeros-tool create <dir> --purpose "<text>" [--name tool.x] [--examples <json>]',
         '                        [--print-prompt] [--write] [--source <file>]',
         '',
         'Builds the creator prompt and prints it. Nothing is written and no model is',
@@ -317,7 +319,7 @@ async function createCommand(args: string[]): Promise<number> {
   );
   const target = parsed.positionals[0];
   if (target === undefined) {
-    throw new Error('usage: z1-tool create <dir> --purpose "<text>"');
+    throw new Error('usage: noeros-tool create <dir> --purpose "<text>"');
   }
   const purpose = parsed.values.get('purpose');
   if (purpose === undefined) {
@@ -380,7 +382,7 @@ async function reviewCommand(args: string[]): Promise<number> {
   if (hasHelp(args)) {
     console.log(
       [
-        'Usage: z1-tool review <dir|file> [--json]',
+        'Usage: noeros-tool review <dir|file> [--json]',
         '',
         'Runs the static review, then builds the source in a temp directory (never',
         'the project) only when every static rule passed. Exits 1 with one line per',
@@ -392,7 +394,7 @@ async function reviewCommand(args: string[]): Promise<number> {
   const parsed = parseCreatorArgs(args, [], ['json']);
   const target = parsed.positionals[0];
   if (target === undefined) {
-    throw new Error('usage: z1-tool review <dir|file>');
+    throw new Error('usage: noeros-tool review <dir|file>');
   }
   const resolved = resolve(target);
   const info = await stat(resolved).catch(() => undefined);
@@ -427,7 +429,7 @@ async function smokeCommand(args: string[]): Promise<number> {
   if (hasHelp(args)) {
     console.log(
       [
-        'Usage: z1-tool smoke <dir> [--args <json>] [--workspace <dir>]',
+        'Usage: noeros-tool smoke <dir> [--args <json>] [--workspace <dir>]',
         '',
         'Builds the tool and runs every sample through the QuickJS sandbox with the',
         "manifest's own grants. --args is one input, or a JSON array of inputs;",
@@ -439,7 +441,7 @@ async function smokeCommand(args: string[]): Promise<number> {
   const parsed = parseCreatorArgs(args, ['args', 'workspace'], []);
   const target = parsed.positionals[0];
   if (target === undefined) {
-    throw new Error('usage: z1-tool smoke <dir> [--args <json>] [--workspace <dir>]');
+    throw new Error('usage: noeros-tool smoke <dir> [--args <json>] [--workspace <dir>]');
   }
   const workspace = parsed.values.get('workspace');
   const inputs = parsed.values.get('args');
@@ -478,14 +480,14 @@ async function installCommand(args: string[]): Promise<number> {
   if (hasHelp(args)) {
     console.log(
       [
-        'Usage: z1 tool install <dir> [--tools <dir>] [--approved-by <name>]',
+        'Usage: noeros tool install <dir> [--tools <dir>] [--approved-by <name>]',
         '                      [--expect-sha256 <hex>] [--allow-prebuilt]',
         '',
         'Reviews and always rebuilds tool.ts when present, then installs the build',
         'under <tools>/<name>/<version>/ with approval.json. A dist-only directory',
         'needs --expect-sha256 or --allow-prebuilt. A version is immutable.',
-        '--tools defaults to ./.z2q/tools, the same root the creator installs into.',
-        "'z1-tool install' is the same command through this package's own binary.",
+        '--tools defaults to ./.noeros/tools, the same root the creator installs into.',
+        "'noeros-tool install' is the same command through this package's own binary.",
       ].join('\n'),
     );
     return 0;
@@ -498,11 +500,19 @@ async function installCommand(args: string[]): Promise<number> {
   const target = parsed.positionals[0];
   if (target === undefined) {
     throw new Error(
-      'usage: z1 tool install <dir> [--tools <dir>] [--approved-by <name>] [--expect-sha256 <hex>] [--allow-prebuilt]',
+      'usage: noeros tool install <dir> [--tools <dir>] [--approved-by <name>] [--expect-sha256 <hex>] [--allow-prebuilt]',
     );
   }
-  const dir = resolve(target);
-  const toolsDir = resolve(parsed.values.get('tools') ?? join(process.cwd(), '.z2q', 'tools'));
+  const workspace = process.cwd();
+  const override = parsed.values.get('tools');
+  if (override === undefined) await migrateToolStorage(workspace);
+  const toolsDir = resolve(override ?? join(workspace, '.noeros', 'tools'));
+  let dir = resolve(target);
+  const suffix = relative(join(workspace, '.z2q', 'proposals'), dir);
+  if (suffix !== '..' && !suffix.startsWith(`..${sep}`) && !isAbsolute(suffix)) {
+    const migrated = join(workspace, '.noeros', 'proposals', suffix);
+    if (!(await stat(dir).catch(() => undefined)) && await stat(migrated).catch(() => undefined)) dir = migrated;
+  }
   const approvedBy = parsed.values.get('approved-by');
   const entry = join(dir, 'tool.ts');
   const entryInfo = await stat(entry).catch(() => undefined);
@@ -541,9 +551,9 @@ async function installedCommand(args: string[]): Promise<number> {
   if (hasHelp(args)) {
     console.log(
       [
-        'Usage: z1 tool installed [--tools <dir>]',
+        'Usage: noeros tool installed [--tools <dir>]',
         '',
-        'Lists installed versions. --tools defaults to ./.z2q/tools, the same root',
+        'Lists installed versions. --tools defaults to ./.noeros/tools, the same root',
         'the creator installs into.',
       ].join('\n'),
     );
@@ -553,7 +563,9 @@ async function installedCommand(args: string[]): Promise<number> {
   if (parsed.positionals.length > 0) {
     throw new Error(`unexpected argument "${parsed.positionals[0]}"`);
   }
-  const toolsDir = resolve(parsed.values.get('tools') ?? join(process.cwd(), '.z2q', 'tools'));
+  const override = parsed.values.get('tools');
+  if (override === undefined) await migrateToolStorage(process.cwd());
+  const toolsDir = resolve(override ?? join(process.cwd(), '.noeros', 'tools'));
   const installed = await listInstalledTools(toolsDir);
   if (installed.length === 0) {
     console.log(`no tools installed in ${toolsDir}`);
@@ -570,9 +582,9 @@ async function installedCommand(args: string[]): Promise<number> {
 }
 
 async function smokeCheck(entry: string): Promise<ToolManifest> {
-  const outDir = await mkdtemp(join(tmpdir(), 'z1-tool-smoke-'));
+  const outDir = await mkdtemp(join(tmpdir(), 'noeros-tool-smoke-'));
   try {
-    const result = await buildTool({ entry, outDir });
+    const result = await buildToolProject(dirname(entry), undefined, outDir);
     return result.manifest;
   } finally {
     await rm(outDir, { recursive: true, force: true });
@@ -662,7 +674,7 @@ function hasHelp(args: string[]): boolean {
 }
 
 function toolTemplate(name: string): string {
-  return `import { defineTool } from 'z1-tool-sdk';
+  return `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({
@@ -686,12 +698,12 @@ function packageTemplate(name: string): string {
       private: true,
       type: 'module',
       scripts: {
-        build: 'z1-tool build',
-        test: 'z1-tool test',
-        pack: 'z1-tool pack',
+        build: 'noeros-tool build',
+        test: 'noeros-tool test',
+        pack: 'noeros-tool pack',
       },
       dependencies: {
-        'z1-tool-sdk': '^0.1.0',
+        'noeros-tool-sdk': '^0.1.0',
         zod: '^4.6.7',
       },
       devDependencies: {
@@ -707,13 +719,13 @@ function packageTemplate(name: string): string {
 function readmeTemplate(name: string): string {
   return `# ${name}
 
-A z1 tool built with \`z1-tool-sdk\`.
+A noeros tool built with \`noeros-tool-sdk\`.
 
 ## Build
 
 \`\`\`sh
 npm install
-npx z1-tool build
+npx noeros-tool build
 \`\`\`
 
 This writes \`dist/index.js\` and \`dist/tool.json\`.
@@ -749,6 +761,6 @@ main(process.argv.slice(2))
       error instanceof ToolRuntimeError || error instanceof ToolCreatorError
         ? `${error.code}: `
         : '';
-    console.error(`z1-tool: ${code}${message}`);
+    console.error(`noeros-tool: ${code}${message}`);
     process.exitCode = 1;
   });

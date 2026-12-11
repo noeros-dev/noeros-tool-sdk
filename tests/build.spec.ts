@@ -18,7 +18,7 @@ afterEach(async () => {
   tempDirs.length = 0;
 });
 
-async function tempDir(prefix = 'z1-tool-sdk-'): Promise<string> {
+async function tempDir(prefix = 'noeros-tool-sdk-'): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
@@ -166,7 +166,7 @@ export const tool = defineTool({
   });
 });
 
-describe('z1-tool CLI', () => {
+describe('noeros-tool CLI', () => {
   it('initializes, builds, smoke-tests and packs a tool', async () => {
     const root = await tempDir('z1-cli-');
     const project = join(root, 'sample-tool');
@@ -176,7 +176,7 @@ describe('z1-tool CLI', () => {
     expect(init.stdout).toContain('created sample-tool');
 
     const toolFile = await readFile(join(project, 'tool.ts'), 'utf8');
-    expect(toolFile).toContain("import { defineTool } from 'z1-tool-sdk'");
+    expect(toolFile).toContain("import { defineTool } from 'noeros-tool-sdk'");
     expect(JSON.parse(await readFile(join(project, 'package.json'), 'utf8'))).toMatchObject({
       name: 'sample-tool',
       type: 'module',
@@ -188,7 +188,7 @@ describe('z1-tool CLI', () => {
     await writeFile(
       join(project, 'tool.ts'),
       toolFile
-        .replace("from 'z1-tool-sdk'", `from '${sdkSpec}'`)
+        .replace("from 'noeros-tool-sdk'", `from '${sdkSpec}'`)
         .replace("from 'zod'", `from '${zodSpec}'`),
       'utf8',
     );
@@ -226,7 +226,7 @@ describe('z1-tool CLI', () => {
   it('prints help and exits non-zero on failure', async () => {
     const help = await runCli(['--help']);
     expect(help.code).toBe(0);
-    expect(help.stdout).toContain('z1-tool - author');
+    expect(help.stdout).toContain('noeros-tool - author');
 
     const empty = await tempDir('z1-cli-empty-');
     const missing = await runCli(['build', empty]);
@@ -235,7 +235,7 @@ describe('z1-tool CLI', () => {
 
     const badName = await runCli(['init', 'Bad Name', join(empty, 'bad')]);
     expect(badName.code).not.toBe(0);
-    expect(badName.stderr).toContain('z1-tool:');
+    expect(badName.stderr).toContain('noeros-tool:');
   });
 
   it('runs a local vitest when it is installed', async () => {

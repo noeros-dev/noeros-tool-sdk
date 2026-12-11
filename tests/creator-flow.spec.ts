@@ -20,7 +20,7 @@ const NAME = 'tool.flow-demo';
 const NOW = Date.UTC(2026, 0, 2, 3, 4, 5);
 
 function sourceFor(run = 'return { ok: true };', name = NAME): string {
-  return `import { defineTool } from 'z1-tool-sdk';
+  return `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({
@@ -107,7 +107,7 @@ describe('createToolCreator: propose', () => {
     expect(proposal.attempts).toBe(1);
     expect(proposal.history).toEqual([]);
     expect(proposal.summary.risk).toBe('read-only');
-    expect(proposal.projectDir).toContain(join(workspace, '.z2q', 'proposals'));
+    expect(proposal.projectDir).toContain(join(workspace, '.noeros', 'proposals'));
     expect(stubValue.calls[0]?.attempt).toBe(1);
     expect(stubValue.calls[0]?.issues).toBeUndefined();
   });
@@ -120,7 +120,7 @@ describe('createToolCreator: propose', () => {
 
     const proposal = await creator.propose(request());
 
-    expect(proposal.source).toContain("import { defineTool } from 'z1-tool-sdk';");
+    expect(proposal.source).toContain("import { defineTool } from 'noeros-tool-sdk';");
     expect(proposal.source.startsWith('import')).toBe(true);
     expect(proposal.source).not.toContain('tool.ts\n');
     expect(proposal.smoke.ok).toBe(true);
@@ -325,18 +325,18 @@ describe('createToolCreator: install and defaults', () => {
     expect(error.message).toContain('tool.other');
   });
 
-  it('keeps proposalDir and toolsDir lazy under the default .z2q root', async () => {
+  it('keeps proposalDir and toolsDir lazy under the default .noeros root', async () => {
     const workspace = await tempDir('z2q-flow-defaults-');
     const creator = creatorFor(workspace, stub([sourceFor()]));
 
-    expect(await exists(join(workspace, '.z2q'))).toBe(false);
+    expect(await exists(join(workspace, '.noeros'))).toBe(false);
 
     const proposal = await creator.propose(request());
-    expect(await exists(join(workspace, '.z2q', 'proposals'))).toBe(true);
-    expect(await exists(join(workspace, '.z2q', 'tools'))).toBe(false);
+    expect(await exists(join(workspace, '.noeros', 'proposals'))).toBe(true);
+    expect(await exists(join(workspace, '.noeros', 'tools'))).toBe(false);
 
     await creator.install(proposal);
-    expect(await exists(join(workspace, '.z2q', 'tools', NAME, '0.1.0', 'approval.json'))).toBe(true);
+    expect(await exists(join(workspace, '.noeros', 'tools', NAME, '0.1.0', 'approval.json'))).toBe(true);
   });
 });
 
@@ -345,7 +345,7 @@ describe('createAgentToolCreator', () => {
     const workspace = await tempDir('z2q-agent-linked-');
     const external = await tempDir('z2q-agent-other-');
     try {
-      await symlink(external, join(workspace, '.z2q'), process.platform === 'win32' ? 'junction' : 'dir');
+      await symlink(external, join(workspace, '.noeros'), process.platform === 'win32' ? 'junction' : 'dir');
     } catch {
       skip();
       return;
@@ -362,7 +362,7 @@ describe('createAgentToolCreator', () => {
     const creator = createAgentToolCreator({ workspace, generate: async () => source });
     const proposal = await creator.propose(request());
     expect(proposal.smoke).toEqual({ ok: true, runs: [], skipped: 'capabilities' });
-    expect(await exists(join(workspace, '.z2q', 'tools'))).toBe(false);
+    expect(await exists(join(workspace, '.noeros', 'tools'))).toBe(false);
   });
 
   it('runs grant-free samples and refuses edits to the bundle or manifest before installation', async () => {

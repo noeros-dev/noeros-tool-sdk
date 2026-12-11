@@ -1,7 +1,7 @@
 {
-  "name": "z1-tool-sdk",
+  "name": "noeros-tool-sdk",
   "version": "0.1.0",
-  "description": "z2q: author and run z1 tools declaratively - typed definitions, capabilities, a test harness, a QuickJS sandbox and a build CLI.",
+  "description": "Noeros Tool SDK: author and run Noeros tools declaratively - typed definitions, capabilities, a test harness, a QuickJS sandbox and a build CLI.",
   "author": "ayzitix",
   "license": "MIT",
   "repository": {
@@ -32,7 +32,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "z1-tool": "./dist/cli.js"
+    "noeros-tool": "./dist/cli.js"
   },
   "files": [
     "dist",
@@ -41,7 +41,7 @@
   ],
   "sideEffects": false,
   "keywords": [
-    "z1",
+    "noeros",
     "tools",
     "sdk",
     "agents"

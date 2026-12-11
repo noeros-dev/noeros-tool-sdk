@@ -110,8 +110,8 @@ function evaluate(
   input: SandboxInput,
 ): Json {
   installBridge(ctx, scope, input);
-  evaluateScript(quickjs, scope, ctx, buildShimSource({ env: input.envDeclared }), 'z1-shim.js', input);
-  evaluateScript(quickjs, scope, ctx, ENTRY_SOURCE, 'z1-entry.js', input);
+  evaluateScript(quickjs, scope, ctx, buildShimSource({ env: input.envDeclared }), 'noeros-shim.js', input);
+  evaluateScript(quickjs, scope, ctx, ENTRY_SOURCE, 'noeros-entry.js', input);
 
   const global = ctx.global;
   const runHandle = scope.manage(ctx.getProp(global, '__z1_run'));

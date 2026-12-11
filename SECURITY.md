@@ -1,11 +1,11 @@
 # Security model
 
-`z1-tool-sdk/runtime` executes a built tool bundle inside QuickJS-WASM (one
+`noeros-tool-sdk/runtime` executes a built tool bundle inside QuickJS-WASM (one
 runtime per call) and exposes exactly one host function. This document says what
 that boundary is, what it is not, and where the sharp edges are.
 
-The authoring entry (`z1-tool-sdk`) is unaffected: it still only validates and
-describes tools. Everything below lives behind the `z1-tool-sdk/runtime`
+The authoring entry (`noeros-tool-sdk`) is unaffected: it still only validates and
+describes tools. Everything below lives behind the `noeros-tool-sdk/runtime`
 subpath.
 
 ## The boundary
@@ -53,7 +53,7 @@ The broker reads the manifest and enforces it on every call:
    — an existing target is realpath'd itself, a new one through its deepest
    existing ancestor. That is what stops a junction or symlink inside the
    workspace from reaching `~/.ssh`.
-3. Denied segments anywhere (case-insensitive): `.git`, `.z1`, `.z1-sessions`,
+3. Denied segments anywhere (case-insensitive): `.git`, `.noeros`, `.noeros`, `.z1-sessions`,
    `.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.svn`, `.hg`.
 4. Denied file names/patterns (case-insensitive): `.env`, `.env.*`, `*.pem`,
    `*.key`, `*.p12`, `*.pfx`, `*.keystore`, `*.jks`, `id_rsa*`, `id_ed25519*`,
@@ -289,7 +289,7 @@ never breaks a tool call.
 
 ## Tool Creator
 
-`z1-tool-sdk` also ships the deterministic half of a tool creator
+`noeros-tool-sdk` also ships the deterministic half of a tool creator
 (`src/creator/*`, exported from the package root). It is authoring-side code. The
 static review is an advisory lint; the boundary is the QuickJS sandbox, including
 the sandboxed definition read that `buildTool` now uses. This section says what
@@ -320,12 +320,12 @@ each part guarantees and what it does not.
   (`Aborted(Assertion failed: list_empty(&rt->gc_obj_list) …`), so a review of
   hostile text stays readable, and the guarded dispose keeps any remaining
   teardown abort from propagating as an exception. `verifyToolSource`,
-  `createToolProject`, `smokeTestTool`, `installTool`, `z1-tool build` and the
-  definition read behind `z1-tool test` all inherit this boundary.
+  `createToolProject`, `smokeTestTool`, `installTool`, `noeros-tool build` and the
+  definition read behind `noeros-tool test` all inherit this boundary.
 - **The boundary covers the tool entry, not the project's dependencies.**
   `buildTool` loads the project's own `esbuild` (measured: a project-local
   `node_modules/esbuild` runs on the host before the tool source is read), and
-  `z1-tool test` runs the project's own vitest suite when vitest is installed.
+  `noeros-tool test` runs the project's own vitest suite when vitest is installed.
   Point a build or an install at a directory whose dependency tree you trust;
   `npm install` already dominates that risk.
 - `installTool` always rebuilds when `tool.ts` exists, so a stale `dist/` is
@@ -375,7 +375,7 @@ each part guarantees and what it does not.
   computed description or capabilities declaration is refused rather than
   evaluated.
 - **The lint is not the build boundary.** `buildTool` reads the definition in
-  QuickJS with no bridge, so `z1-tool build`, `z1-tool test`'s build path and
+  QuickJS with no bridge, so `noeros-tool build`, `noeros-tool test`'s build path and
   every creator build avoid a host import. Do not reintroduce one. The sandbox
   still grants whatever the manifest declares; a valid capability is not a
   safety proof.
@@ -386,14 +386,14 @@ each part guarantees and what it does not.
 
 The `approval.json` hash covers `dist/index.js`; the capabilities comparison
 covers `dist/tool.json`. Extra files are not copied. `--tools` defaults to
-`./.z2q/tools`, the same root `createToolCreator` installs into under its
-workspace, and `z1-tool installed` always prints the root it read. That root and
-`<workspace>/.z2q/proposals` are write-protected by the sandbox. A tool whose
+`./.noeros/tools`, the same root `createToolCreator` installs into under its
+workspace, and `noeros-tool installed` always prints the root it read. That root and
+`<workspace>/.noeros/proposals` are write-protected by the sandbox. A tool whose
 workspace is the project root and whose manifest
 grants a broad `fs.read` can read other tools' bundles, their `tool.json`, their
 `approval.json` and the generated proposal sources (measured:
 `tests/runtime-policy.spec.ts` reads an installed `approval.json` through a
-`**/*` grant and is refused `.z1/sessions`). Keep the tools root outside any
+`**/*` grant and is refused `.noeros/sessions`). Keep the tools root outside any
 workspace a tool is granted when that matters.
 
 The uninstall API checks the workspace registry and version approval records
@@ -452,7 +452,7 @@ never prints an abort and each measured row above is reproducible.
   in the flow imports the generated source on the host or calls `run` outside the
   sandbox.
 - `propose()` writes a project tree under `proposalDir` (default
-  `<workspace>/.z2q/proposals`). Treat that directory as untrusted content: it
+  `<workspace>/.noeros/proposals`). Treat that directory as untrusted content: it
   holds the model's source. A failed build or smoke test leaves the project there
   for inspection; nothing cleans it up.
 - `install()` is the only writer into `toolsDir`, and the proposal's sha256 is
@@ -467,11 +467,11 @@ never prints an abort and each measured row above is reproducible.
   runs there with the capabilities it declares. Use a dedicated test directory,
   not your working tree.
 
-Z1's interactive path uses `createAgentToolCreator`. It builds the reviewed
+The interactive Noeros path uses `createAgentToolCreator`. It builds the reviewed
 source with SDK dependencies and runs smoke samples only for proposals with no
 filesystem, process, network, or environment grants. The install operation
 checks the bundle hash and the complete manifest against the original proposal
-retained by the host. Files under `.z2q` are protected from sandboxed tool
+retained by the host. Files under `.noeros` are inaccessible to sandboxed tool
 writes. Local processes with direct filesystem access can still edit workspace
 files, including unsigned approval records.
 

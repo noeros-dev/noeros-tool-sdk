@@ -295,7 +295,7 @@ export class ToolRuntime {
     }
     if (this.#warned) return;
     this.#warned = true;
-    console.warn(`z1 runtime: ${message}`);
+    console.warn(`Noeros Tool SDK runtime: ${message}`);
   }
 }
 

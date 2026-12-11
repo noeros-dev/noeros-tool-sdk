@@ -41,7 +41,7 @@ beforeAll(async () => {
   sourceFile = join(base, 'source.ts');
   await writeFile(
     sourceFile,
-    `import { defineTool } from 'z1-tool-sdk';
+    `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({
@@ -58,7 +58,7 @@ export const tool = defineTool({
   badSource = join(base, 'bad.ts');
   await writeFile(
     badSource,
-    `import { defineTool } from 'z1-tool-sdk';
+    `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({
@@ -78,7 +78,7 @@ export const tool = defineTool({
   deniedSource = join(base, 'denied.ts');
   await writeFile(
     deniedSource,
-    `import { defineTool } from 'z1-tool-sdk';
+    `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({
@@ -99,7 +99,7 @@ export const tool = defineTool({
   throwingSource = join(base, 'throwing.ts');
   await writeFile(
     throwingSource,
-    `import { defineTool } from 'z1-tool-sdk';
+    `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({
@@ -168,7 +168,7 @@ async function exists(path: string): Promise<boolean> {
   return info !== undefined;
 }
 
-describe('z1-tool create', () => {
+describe('noeros-tool create', () => {
   it('prints the prompt without writing unless --write is given', async () => {
     const target = join(base, 'prompt-only');
 
@@ -240,7 +240,7 @@ describe('z1-tool create', () => {
   });
 });
 
-describe('z1-tool review', () => {
+describe('noeros-tool review', () => {
   it('prints one line per issue and exits 1', async () => {
     const text = await runCli(['review', badSource]);
 
@@ -266,7 +266,7 @@ describe('z1-tool review', () => {
   });
 });
 
-describe('z1-tool smoke', () => {
+describe('noeros-tool smoke', () => {
   it('runs the sample in the sandbox and prints its JSON value', async () => {
     const result = await runCli([
       'smoke',
@@ -326,7 +326,7 @@ describe('z1-tool smoke', () => {
   });
 });
 
-describe('z1-tool install / installed', () => {
+describe('noeros-tool install / installed', () => {
   it('installs behind approval.json and lists it back', async () => {
     const toolsDir = join(base, 'tools');
 
@@ -354,7 +354,7 @@ describe('z1-tool install / installed', () => {
 
     const again = await runCli(['install', builtDir, '--tools', toolsDir]);
     expect(again.code).toBe(1);
-    expect(again.stderr).toContain('z1-tool: version_exists:');
+    expect(again.stderr).toContain('noeros-tool: version_exists:');
   });
 
   it('says so when nothing is installed', async () => {
@@ -364,16 +364,16 @@ describe('z1-tool install / installed', () => {
     expect(result.stdout).toContain('no tools installed in');
   });
 
-  it('defaults --tools to <cwd>/.z2q/tools, the creator root, and prints where it resolved', async () => {
+  it('defaults --tools to <cwd>/.noeros/tools, the creator root, and prints where it resolved', async () => {
     const project = join(base, 'hand-installed');
     await mkdir(project, { recursive: true });
-    const defaultTools = join(project, '.z2q', 'tools');
+    const defaultTools = join(project, '.noeros', 'tools');
 
     const empty = await runCli(['installed'], project);
     expect(empty.code, empty.stderr).toBe(0);
-    // A hand-installed proposal lands where the creator looks, not in `./.z1/tools`.
+    // A hand-installed proposal lands where the creator looks, not in `./.noeros/tools`.
     expect(empty.stdout).toContain(`no tools installed in ${defaultTools}`);
-    expect(empty.stdout).not.toContain('.z1');
+    expect(empty.stdout).not.toContain('.z2q');
 
     const installed = await runCli(['install', builtDir, '--approved-by', 'me'], project);
     expect(installed.code, installed.stderr).toBe(0);

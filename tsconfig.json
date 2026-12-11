@@ -20,7 +20,7 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "z1-tool-sdk": ["./src/index.ts"]
+      "noeros-tool-sdk": ["./src/index.ts"]
     }
   },
   "include": ["src", "tests", "examples", "vitest.config.ts"]

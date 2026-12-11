@@ -1,3 +1,4 @@
+import { migrateToolStorage } from './storage.js';
 import { isToolManifest } from '../manifest.js';
 import type { ToolPackage } from '../runtime/package.js';
 import type { ManifestCapabilities, ToolManifest } from '../types.js';
@@ -271,8 +272,9 @@ export async function inspectToolInstallation(
   const fs = await import('node:fs/promises');
   const path = await import('node:path');
   const root = await fs.realpath(path.resolve(requireString(workspace, 'workspace')));
+  await migrateToolStorage(root);
   let dir = root;
-  for (const segment of ['.z2q', 'tools', name]) {
+  for (const segment of ['.noeros', 'tools', name]) {
     dir = path.join(dir, segment);
     const info = await statForRemoval(dir);
     if (info === undefined) return undefined;

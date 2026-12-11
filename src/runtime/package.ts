@@ -35,7 +35,7 @@ export async function loadToolPackage(dir: string): Promise<ToolPackage> {
   try {
     manifestText = host.fs.readFileSync(manifestPath);
   } catch {
-    throw new ToolRuntimeError('invalid_tool', `missing dist/tool.json in ${root} (run: z1-tool build)`);
+    throw new ToolRuntimeError('invalid_tool', `missing dist/tool.json in ${root} (run: noeros-tool build)`);
   }
   let manifest: unknown;
   try {
@@ -51,7 +51,7 @@ export async function loadToolPackage(dir: string): Promise<ToolPackage> {
   try {
     size = host.fs.statSync(sourcePath).size;
   } catch {
-    throw new ToolRuntimeError('invalid_tool', `missing dist/index.js in ${root} (run: z1-tool build)`);
+    throw new ToolRuntimeError('invalid_tool', `missing dist/index.js in ${root} (run: noeros-tool build)`);
   }
   if (size > SANDBOX_MAX_BUNDLE_BYTES) {
     throw new ToolRuntimeError(

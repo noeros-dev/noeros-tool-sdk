@@ -38,7 +38,7 @@ const MAX_TEMPLATE_DEPTH = 64;
 const MAX_CAPABILITY_DEPTH = 32;
 const MAX_REPORTED_MESSAGE = 500;
 
-const ALLOWED_MODULES = new Set(['z1-tool-sdk', 'zod']);
+const ALLOWED_MODULES = new Set(['noeros-tool-sdk', 'z1-tool-sdk', 'zod']);
 
 /** The same shape `defineTool` and the runtime enforce on `env.read`. */
 const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -256,7 +256,7 @@ export async function verifyToolSource(source: string): Promise<ToolSourceReport
   const fs = await import('node:fs/promises');
   const os = await import('node:os');
   const path = await import('node:path');
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'z1-review-'));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'noeros-review-'));
   try {
     await fs.writeFile(path.join(dir, 'tool.ts'), source, 'utf8');
     const built = await buildToolProject(dir);
@@ -328,12 +328,16 @@ export function assessToolManifest(manifest: ToolManifest): ToolSourceReport {
 
 /**
  * Build a tool project in place, with one fallback: when the project has not
- * installed `z1-tool-sdk` or `zod` (a fresh creator project), the host's own
+ * installed `noeros-tool-sdk` or `zod` (a fresh creator project), the host's own
  * copies are supplied to esbuild as aliases. Callers should review the source
  * first; the build itself reads the bundle inside QuickJS and never imports it
  * on the host.
  */
-export async function buildToolProject(dir: string, reviewedSource?: string): Promise<BuildToolResult> {
+export async function buildToolProject(
+  dir: string,
+  reviewedSource?: string,
+  outDir?: string,
+): Promise<BuildToolResult> {
   const fs = await import('node:fs/promises');
   const path = await import('node:path');
   const root = path.resolve(dir);
@@ -349,6 +353,7 @@ export async function buildToolProject(dir: string, reviewedSource?: string): Pr
   return buildTool({
     entry,
     cwd: root,
+    ...(outDir === undefined ? {} : { outDir }),
     ...(reviewedSource === undefined ? {} : { sdkSource: reviewedSource }),
     ...(aliases === undefined ? {} : { aliases }),
   });
@@ -931,7 +936,7 @@ function checkImports(tokens: readonly Token[]): ToolSourceIssue | undefined {
         if (!ALLOWED_MODULES.has(argument.value)) {
           return {
             code: 'forbidden_import',
-            message: `dynamic import of "${argument.value}" is not allowed; only 'z1-tool-sdk' and 'zod'`,
+            message: `dynamic import of "${argument.value}" is not allowed; only 'noeros-tool-sdk' and 'zod'`,
             line: argument.line,
           };
         }
@@ -940,7 +945,7 @@ function checkImports(tokens: readonly Token[]): ToolSourceIssue | undefined {
       if (next !== undefined && next.kind === 'string' && !ALLOWED_MODULES.has(next.value)) {
         return {
           code: 'forbidden_import',
-          message: `import "${next.value}" is not allowed; only 'z1-tool-sdk' and 'zod'`,
+          message: `import "${next.value}" is not allowed; only 'noeros-tool-sdk' and 'zod'`,
           line: next.line,
         };
       }
@@ -951,7 +956,7 @@ function checkImports(tokens: readonly Token[]): ToolSourceIssue | undefined {
       if (specifier !== undefined && specifier.kind === 'string' && !ALLOWED_MODULES.has(specifier.value)) {
         return {
           code: 'forbidden_import',
-          message: `import "${specifier.value}" is not allowed; only 'z1-tool-sdk' and 'zod'`,
+          message: `import "${specifier.value}" is not allowed; only 'noeros-tool-sdk' and 'zod'`,
           line: specifier.line,
         };
       }
@@ -1506,9 +1511,9 @@ async function fallbackAliases(root: string, sdkDependencies: boolean): Promise<
     }
   };
 
-  const localSdk = sdkDependencies ? undefined : resolveFrom('z1-tool-sdk');
+  const localSdk = sdkDependencies ? undefined : resolveFrom('noeros-tool-sdk');
   const localZod = sdkDependencies ? undefined : resolveFrom('zod');
-  if (localSdk !== undefined && localZod !== undefined) return undefined;
+  const legacySdk = sdkDependencies ? undefined : resolveFrom('z1-tool-sdk');
 
   const sdkRoot = await findSdkRoot();
   if (sdkRoot === undefined) return undefined;
@@ -1529,7 +1534,7 @@ async function fallbackAliases(root: string, sdkDependencies: boolean): Promise<
       }
     })();
   if (sdkEntry === undefined || zodEntry === undefined) return undefined;
-  return { 'z1-tool-sdk': sdkEntry, zod: zodEntry };
+  return { 'noeros-tool-sdk': sdkEntry, 'z1-tool-sdk': legacySdk ?? sdkEntry, zod: zodEntry };
 }
 
 async function findSdkRoot(): Promise<string | undefined> {
@@ -1542,7 +1547,7 @@ async function findSdkRoot(): Promise<string | undefined> {
     if (text !== undefined) {
       try {
         const parsed = JSON.parse(text) as { name?: unknown };
-        if (parsed.name === 'z1-tool-sdk') return current;
+        if (parsed.name === 'noeros-tool-sdk') return current;
       } catch {
         // Keep walking; a malformed package.json higher up is not ours.
       }

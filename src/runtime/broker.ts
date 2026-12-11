@@ -787,7 +787,7 @@ export class Broker {
     if (code === 'ENOTDIR') {
       return new ToolRuntimeError('invalid_arguments', `${label}: not a directory`);
     }
-    this.#options.warn?.(`z1 runtime: ${label} failed: ${describeError(error)}`);
+    this.#options.warn?.(`Noeros Tool SDK runtime: ${label} failed: ${describeError(error)}`);
     return new ToolRuntimeError('invalid_arguments', `${label}: the file operation failed`);
   }
 
@@ -804,7 +804,7 @@ export class Broker {
         cause: error,
       });
     }
-    this.#options.warn?.(`z1 runtime: unexpected broker failure: ${describeError(error)}`);
+    this.#options.warn?.(`Noeros Tool SDK runtime: unexpected broker failure: ${describeError(error)}`);
     return new ToolRuntimeError('tool_threw', 'the sandbox broker failed');
   }
 

@@ -90,7 +90,7 @@ export function assertToolName(name: unknown): asserts name is string {
 }
 
 /**
- * Define a z1 tool.
+ * Define a noeros tool.
  *
  * This validates the definition, normalizes capabilities and produces a frozen
  * plain-JSON manifest. It never runs the tool and never grants anything.

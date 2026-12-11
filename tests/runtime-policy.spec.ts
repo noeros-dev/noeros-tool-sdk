@@ -77,7 +77,7 @@ describe('path policy', () => {
     const cases = [
       '.git/config',
       'sub/.git/config',
-      '.z1/runs.db',
+      '.noeros/runs.db',
       'z1/.z1-sessions/x',
       '.ssh/id_rsa',
       '.aws/x',
@@ -98,7 +98,7 @@ describe('path policy', () => {
     );
     const all = capabilities({ read: ['**/*'] });
 
-    // `.z1` is a denied segment; `.z2q` is not. A tool whose workspace is the
+    // `.noeros` is a denied segment; `.z2q` is not. A tool whose workspace is the
     // project root and whose grant covers it can therefore read the installed
     // tools root and the proposals directory — the residual SECURITY.md records
     // under "Tool Creator", where it says to keep the tools root elsewhere.
@@ -106,7 +106,7 @@ describe('path policy', () => {
     expect(assertReadable(installed, all, workspace)).toBe(installed);
     expectCode(() => assertWritable(installed, ALL_READ, workspace), 'protected_path');
     expectCode(() => assertWritable('.z2q/proposals/draft/tool.ts', ALL_READ, workspace), 'protected_path');
-    expectCode(() => assertReadable('.z1/sessions/a.json', all, workspace), 'path_denied');
+    expectCode(() => assertReadable('.noeros/sessions/a.json', all, workspace), 'path_denied');
   });
 
   it('refuses secret-like file names', async () => {

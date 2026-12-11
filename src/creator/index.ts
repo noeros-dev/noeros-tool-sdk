@@ -47,3 +47,5 @@ export type {
   ToolCreatorOptions,
   ToolProposal,
 } from './flow.js';
+
+export { migrateToolStorage } from './storage.js';

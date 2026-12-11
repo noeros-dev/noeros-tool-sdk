@@ -52,7 +52,7 @@ describe('long-running use', () => {
   }, 60_000);
 });
 
-describe('z1-tool run', () => {
+describe('noeros-tool run', () => {
   it('prints the JSON value of a built tool and passes --args / --workspace', async () => {
     const project = await tempDir('z1-e2e-cli-');
     const source = await readFile(join(repoRoot, 'examples', 'find-todos', 'tool.ts'), 'utf8');
@@ -60,7 +60,7 @@ describe('z1-tool run', () => {
     const zod = relativeSpecifier(project, join(repoRoot, 'node_modules', 'zod', 'index.js'));
     await writeFile(
       join(project, 'tool.ts'),
-      source.replace("from 'z1-tool-sdk'", `from '${sdk}'`).replace("from 'zod'", `from '${zod}'`),
+      source.replace("from 'noeros-tool-sdk'", `from '${sdk}'`).replace("from 'zod'", `from '${zod}'`),
       'utf8',
     );
 
@@ -88,7 +88,7 @@ describe('z1-tool run', () => {
 
     const help = await runCli(['run', '--help']);
     expect(help.code).toBe(0);
-    expect(help.stdout).toContain('z1-tool run <dir>');
+    expect(help.stdout).toContain('noeros-tool run <dir>');
   }, 60_000);
 
   it('prints a one-line error with the runtime code and exits 1', async () => {

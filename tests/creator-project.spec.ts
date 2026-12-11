@@ -19,7 +19,7 @@ afterAll(async () => {
 const PURPOSE = 'Read a workspace file and return its length in characters.';
 
 function projectSource(name: string): string {
-  return `import { defineTool } from 'z1-tool-sdk';
+  return `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({
@@ -141,7 +141,7 @@ describe('createToolProject', () => {
 
 describe('smokeTestTool', () => {
   function smokeSource(name: string, capabilities: string, run: string): string {
-    return `import { defineTool } from 'z1-tool-sdk';
+    return `import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 export const tool = defineTool({

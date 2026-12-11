@@ -24,6 +24,7 @@ const MAX_ARGV_LENGTH = 8192;
 const DENIED_SEGMENTS = new Set([
   '.git',
   '.z1',
+  '.noeros',
   '.z1-sessions',
   '.ssh',
   '.aws',

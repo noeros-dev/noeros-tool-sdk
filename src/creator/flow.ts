@@ -1,3 +1,4 @@
+import { migrateToolStorage } from './storage.js';
 import type { Json, ToolManifest } from '../types.js';
 import { loadToolPackage } from '../runtime/package.js';
 import type { ToolPackage } from '../runtime/package.js';
@@ -41,7 +42,7 @@ export type ToolCreatorGenerate = (request: ToolCreatorModelRequest) => Promise<
 export interface ToolCreatorOptions {
   /** Absolute workspace the smoke test runs against. */
   workspace: string;
-  /** Where proposals are written. Default `<workspace>/.z2q/proposals`. */
+  /** Where proposals are written. Default `<workspace>/.noeros/proposals`. */
   proposalDir?: string;
   /** The model call. Required. */
   generate: ToolCreatorGenerate;
@@ -49,7 +50,7 @@ export interface ToolCreatorOptions {
   maxAttempts?: number;
   /** Budget for one `generate` call. Default 120_000 ms. */
   timeoutMs?: number;
-  /** Installed tools root handed to `installTool`. Default `<workspace>/.z2q/tools`. */
+  /** Installed tools root handed to `installTool`. Default `<workspace>/.noeros/tools`. */
   toolsDir?: string;
   now?: () => number;
 }
@@ -232,8 +233,11 @@ export class ToolCreator {
     checkAbort(signal, 'before writing the project');
     const path = await import('node:path');
     const workspace = path.resolve(this.#workspace);
+    if (this.#proposalDir === undefined || this.#proposalDir === path.join(workspace, '.noeros', 'proposals')) {
+      await migrateToolStorage(workspace);
+    }
     const proposalRoot = path.resolve(
-      this.#proposalDir ?? path.join(workspace, '.z2q', 'proposals'),
+      this.#proposalDir ?? path.join(workspace, '.noeros', 'proposals'),
     );
     const at = this.nowValue();
     const suffix = this.#agentMode ? `-${(await import('node:crypto')).randomUUID()}` : '';
@@ -355,8 +359,11 @@ export class ToolCreator {
 
     const path = await import('node:path');
     const workspace = path.resolve(this.#workspace);
+    if (this.#toolsDir === undefined || this.#toolsDir === path.join(workspace, '.noeros', 'tools')) {
+      await migrateToolStorage(workspace);
+    }
     const toolsDir = path.resolve(
-      this.#toolsDir ?? path.join(workspace, '.z2q', 'tools'),
+      this.#toolsDir ?? path.join(workspace, '.noeros', 'tools'),
     );
     const expectedSha = options.expectSha256 ?? proposal.sha256;
     if (this.#agentMode) {
@@ -426,7 +433,7 @@ export class ToolCreator {
       if (!isDeepStrictEqual(built.manifest, proposal.manifest)) {
         throw new Error('manifest_mismatch: the proposal manifest changed; create a fresh proposal');
       }
-      staging = await fs.mkdtemp(path.join(tmpdir(), 'z2q-approved-'));
+      staging = await fs.mkdtemp(path.join(tmpdir(), 'noeros-approved-'));
       const dist = path.join(staging, 'dist');
       await fs.mkdir(dist);
       await fs.writeFile(path.join(dist, 'index.js'), built.source);

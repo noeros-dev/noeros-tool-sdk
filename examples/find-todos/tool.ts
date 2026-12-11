@@ -1,4 +1,4 @@
-import { defineTool } from 'z1-tool-sdk';
+import { defineTool } from 'noeros-tool-sdk';
 import { z } from 'zod';
 
 type TodoMatch = {

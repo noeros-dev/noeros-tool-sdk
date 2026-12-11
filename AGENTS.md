@@ -1,8 +1,8 @@
 # Developer notes
 
-`z2q by z1` — the tool SDK for z1 agents. `z2q` is the product name; `z1` is the
-internal codename and stays in identifiers, paths, package names and imports.
-Small, dependency-light SDK for authoring z1 tools. The runtime injects the
+Noeros Tool SDK is a small SDK for authoring tools for Noeros. New tools import
+`noeros-tool-sdk`. Existing source imports, runtime bridge names and storage paths
+retain compatibility. The runtime injects the
 context; this repository only describes tools, builds them and runs them in a
 QuickJS sandbox.
 
@@ -28,7 +28,7 @@ external; the rest of `dist/` is plain `tsc` output.
 - `src/testing.ts` — `createTestContext` in-memory harness and recorder.
 - `src/manifest.ts` — shared `isToolManifest` shape check used by build, pack and the runtime.
 - `src/build.ts` — `buildTool`, `packTool`, tar writer, lazy esbuild loader.
-- `src/cli.ts` — `z1-tool` CLI (Node-only; may import node builtins).
+- `src/cli.ts` — `noeros-tool` CLI (Node-only; may import node builtins).
 - `src/creator/index.ts` — the Tool Creator public surface, re-exported from the package root.
 - `src/creator/prompt.ts` — `ToolRequest`, `ToolPrompt`, name normalisation, `buildToolPrompt`, `ToolCreatorError`.
 - `src/creator/review.ts` — the lexer, rules 1-10, `reviewToolSource`, `verifyToolSource`, `assessToolManifest`, `buildToolProject`.
@@ -37,7 +37,7 @@ external; the rest of `dist/` is plain `tsc` output.
 - `src/creator/install.ts` — immutable installs, `approval.json`, list and load with the sha check.
 - `src/creator/flow.ts` — `createToolCreator`, injected `generate`, repair retries, proposal and explicit install.
 - `src/creator/capabilities.ts` — `describeCapabilities` for an approval prompt.
-- `src/runtime/index.ts` — `z1-tool-sdk/runtime`: `createToolRuntime`, `ToolRuntime.run`, options, sinks.
+- `src/runtime/index.ts` — `noeros-tool-sdk/runtime`: `createToolRuntime`, `ToolRuntime.run`, options, sinks.
 - `src/runtime/definition.ts` — the sandboxed manifest read used by `buildTool`; one module, no bridge, one 1 MiB cap.
 - `src/runtime/sandbox.ts` — the QuickJS half: one runtime per call, one `Scope`, every handle.
 - `src/runtime/policy.ts` — the pure capability policy (paths, globs, argv, realpath, fetch URLs and headers, env names).
@@ -135,8 +135,8 @@ external; the rest of `dist/` is plain `tsc` output.
     tests, the README and `SECURITY.md`.
 14. **A build never executes tool code on the host.** `src/runtime/definition.ts`
     imports the bundle in a fresh QuickJS runtime with no bridge and returns only
-    the manifest; `buildTool` uses it, so `z1-tool build` and the definition
-    read behind `z1-tool test` inherit the boundary. Do not reintroduce
+    the manifest; `buildTool` uses it, so `noeros-tool build` and the definition
+    read behind `noeros-tool test` inherit the boundary. Do not reintroduce
     `await import(bundlePath)` in `build.ts` or any creator path. Keep the
     manifest cap at 1 MiB: a larger string can make `runtime.dispose()` throw the
     documented QuickJS abort. A static import that survives bundling must fail

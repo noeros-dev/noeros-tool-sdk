@@ -535,7 +535,7 @@ bundle and manifest against that proposal before copying the approved build.
 
 The manifest contains no functions and is stable for the same input. Its
 `parameters` value is draft-2020-12 JSON Schema. `tool.json` is the SDK's
-contract with the runtime; no noeros-sdk import is involved.
+contract with the runtime; the Tool SDK has no dependency on the Noeros application checkout.
 
 ## Security model
 
